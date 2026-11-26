@@ -1,0 +1,9 @@
+# zig build output and caches
+.zig-cache/
+zig-out/
+zig-pkg/
+
+# local tool/credential dirs, never commit
+.aws/
+.agents/
+.codex/

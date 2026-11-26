@@ -1,0 +1,17 @@
+.{
+    .name = .cpushaders,
+    .version = "0.0.0",
+    .fingerprint = 0x7e61c0353a12ea79,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .wayland = .{
+            .url = "git+https://git.jcollie.dev/jeff/zig-wayland-native.git#3348c3af77a09ea1352dc4d71647148a7c2ae5aa",
+            .hash = "wayland-0.2.0-cZMvVGnTBADxBjZ0pQy87Y0G28tXppXkOJTlLz75qxH7",
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+}
