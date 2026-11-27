@@ -7,3 +7,6 @@ zig-pkg/
 .aws/
 .agents/
 .codex/
+
+# local session notes, never committed
+HANDOFF.md
