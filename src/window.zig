@@ -1,46 +1,57 @@
-//! Boilerplate copied from zig-wayland-native's examples/window.zig
+//! Platform-independent window. Picks the backend for the OS at compile time
+//! and forwards to it.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const T = @import("types.zig");
+
 const Window = @This();
-const pwl = @import("platform_wayland.zig");
 
-const KeyMapFn = *const fn (*Window, k: T.Key) void;
+const Backend = switch (builtin.os.tag) {
+    .linux => @import("platform_wayland.zig"),
+    else => @compileError("unsupported OS"),
+};
 
-compositor: ?T.wl.Compositor = null,
-wl_shm: ?T.wl.Shm = null,
-wm_base: ?T.xdg.WmBase = null,
-wl_seat: ?T.wl.Seat = null,
-keyboard: ?T.wl.Keyboard = null,
-/// User provided.
-width: u32,
-/// User provided.
-height: u32,
-/// The first configure has been acknowledged, so buffers may be attached.
-configured: bool = false,
-running: bool = true,
-keymap_fn: KeyMapFn,
+pub const Buffer = Backend.Buffer;
 
+backend: Backend,
+
+// window
+// |
+// ---- backend (platform)
+
+/// Sets the window up in place: `self` must not move afterwards, because the
+/// backend hands addresses inside it to its listeners.
 pub fn init(
-    gpa: std.mem.Allocator,
-    io: std.Io,
-    env: *const std.process.Environ.Map,
+    self: *Window,
+    _init: std.process.Init,
     width: u32,
     height: u32,
-    keymap_fn: KeyMapFn,
+    keymap_fn: T.KeyMapFn,
+    title: [:0]const u8,
+    appId: [:0]const u8,
 ) !void {
-    // 1. Connect to wayland (read env, form a path and open a socket connection on it)
-    var conn: T.Connection = try .connect(gpa, io, env);
-    defer conn.deinit();
+    try self.backend.init(_init.gpa, _init.io, _init.environ_map, width, height, keymap_fn);
+    errdefer self.backend.conn.deinit();
+    try self.backend.createWindow(title, appId);
+}
 
-    // 2. Memory for storing wayland responses
-    var state: T.State = .{
-        .width = width,
-        .height = height,
-        .keymap_fn = keymap_fn,
-    };
+pub fn deinit(self: *Window) void {
+    self.backend.deinit();
+}
 
-    try win.init_state(&conn, &state);
-    const compositor = state.compositor orelse return error.NoCompositor;
-    const wm_base = state.wm_base orelse return error.NoXdgWmBase;
+pub fn dispatch(self: *Window) !void {
+    try self.backend.dispatch();
+}
+
+pub fn isRunning(self: *const Window) bool {
+    return self.backend.isRunning();
+}
+
+pub fn acquire(self: *Window) !?Buffer {
+    return self.backend.acquire();
+}
+
+pub fn present(self: *Window, buffer: Buffer) !void {
+    try self.backend.present(buffer);
 }

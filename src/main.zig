@@ -2,84 +2,44 @@ const std = @import("std");
 const Io = std.Io;
 const cpushaders = @import("cpushaders");
 const T = @import("types.zig");
-const win = @import("window.zig");
+const Window = @import("window.zig");
+
+const WIDTH: u32 = 1920;
+const HEIGHT: u32 = 1080;
 
 pub fn main(init: std.process.Init) !void {
-    const gpa = init.gpa;
-    const io = init.io;
-    const env = init.environ_map;
-
     var window: Window = undefined;
-    try window.init(gpa, init.io, init.environ_map, "cpushaders");
+    try window.init(
+        init,
+        WIDTH,
+        HEIGHT,
+        onKey,
+        "cpushaders",
+        "name.cpushaders.in",
+    );
     defer window.deinit();
 
-    while (window.running) {
+    while (window.isRunning()) {
         if (try window.acquire()) |buffer| {
-            draw(buffer, time);
+            drawPixel(buffer, 10, 10, 0xFF0000);
             try window.present(buffer);
         }
         try window.dispatch();
     }
 }
 
-pub fn main(init: std.process.Init) !void {
-    try win.ping(&conn, wm_base);
-    try win.activeInput(&conn, &state);
+// TODO: translate tuilip's drawLine and drawRect here for GUI.
 
-    // 3. Create shared memory and buffer pool instances
-    const shm: *T.present.Shm = try .create(gpa, &conn, state.wl_shm orelse return error.NoShm);
-    defer shm.destroy();
-    const pool: *T.present.BufferPool = try .create(gpa, &conn, shm, .{});
-    defer pool.destroy();
-
-    // 5. create surface (rect where pixel will be draw; bare bone app) and presenter (rendering logic)
-    const surface = try compositor.createSurface(&conn.session);
-    const presenter: *T.present.Presenter = try .create(gpa, &conn, surface);
-    defer presenter.destroy();
-
-    try win.setXdg(
-        &conn,
-        &state,
-        surface,
-        "Test",
-        "kinxyo.cpushaders.in",
-    );
-
-    std.log.info("Width: {d}, Height: {d}\n", .{ state.width, state.height });
-
-    const y = 10;
-    const x = 10;
-
-    // I don't know why I'm counting this.
-    var render_count: usize = 0;
-
-    while (state.running) {
-        if (state.configured and presenter.ready()) {
-            if (try pool.acquire(state.width, state.height, .xrgb8888)) |buffer| {
-                drawPixel(buffer, y, x);
-                if (!damage.isEmpty()) {
-                    try presenter.present(buffer, .{});
-                }
-                // std.debug.print("drawn and flushed {d} times!\n", .{count});
-                render_count += 1;
-            }
-        }
-        _ = try conn.dispatch();
-    }
-}
-
-// Provide origin point and color integer in u32
-// (y, x) = (row, col)
-fn drawPixel(buffer: *T.present.Buffer, y: u32, x: u32, color: u32) void {
-    var buf: []align(1) u32 = @ptrCast(buffer.pixels());
+fn drawPixel(buffer: Window.Buffer, y: u32, x: u32, color: u32) void {
+    const buf: []align(1) u32 = @ptrCast(buffer.buf);
     buf[y * buffer.stride / 4 + x] = color;
 }
 
-fn onKey(state: *T.State, k: T.Key) void {
+fn onKey(program_running: *bool, k: T.Key) void {
     switch (k) {
-        .esc => state.running = false,
+        .esc => program_running.* = false,
         .up => {
-            std.debug.print("working", .{});
+            std.debug.print("user press up arrow key", .{});
         },
         else => {},
     }
