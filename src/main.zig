@@ -9,16 +9,20 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const env = init.environ_map;
 
-    // 1. Connect to wayland (read env, form a path and open a socket connection on it)
-    var conn: T.Connection = try .connect(gpa, io, env);
-    defer conn.deinit();
+    var window: Window = undefined;
+    try window.init(gpa, init.io, init.environ_map, "cpushaders");
+    defer window.deinit();
 
-    // 2. Memory for storing wayland responses
-    var state: T.State = .{ .width = 1920, .height = 1080 };
-    try win.init_state(&conn, &state);
-    const compositor = state.compositor orelse return error.NoCompositor;
-    const wm_base = state.wm_base orelse return error.NoXdgWmBase;
+    while (window.running) {
+        if (try window.acquire()) |buffer| {
+            draw(buffer, time);
+            try window.present(buffer);
+        }
+        try window.dispatch();
+    }
+}
 
+pub fn main(init: std.process.Init) !void {
     try win.ping(&conn, wm_base);
     try win.activeInput(&conn, &state);
 
@@ -46,25 +50,37 @@ pub fn main(init: std.process.Init) !void {
     const y = 10;
     const x = 10;
 
-    var count: usize = 0;
+    // I don't know why I'm counting this.
+    var render_count: usize = 0;
 
     while (state.running) {
         if (state.configured and presenter.ready()) {
             if (try pool.acquire(state.width, state.height, .xrgb8888)) |buffer| {
-                draw(buffer, y, x);
-                try presenter.present(buffer, .{});
-                std.debug.print("drawn and flushed {d} times!\n", .{count});
-                count += 1; // TODO: remove unnecessary writes and flushes
+                drawPixel(buffer, y, x);
+                if (!damage.isEmpty()) {
+                    try presenter.present(buffer, .{});
+                }
+                // std.debug.print("drawn and flushed {d} times!\n", .{count});
+                render_count += 1;
             }
         }
         _ = try conn.dispatch();
     }
 }
 
-fn draw(buffer: *T.present.Buffer, y: u32, x: u32) void {
-    var color: u32 = 0;
-    color = (0xFF << 16);
-
+// Provide origin point and color integer in u32
+// (y, x) = (row, col)
+fn drawPixel(buffer: *T.present.Buffer, y: u32, x: u32, color: u32) void {
     var buf: []align(1) u32 = @ptrCast(buffer.pixels());
     buf[y * buffer.stride / 4 + x] = color;
+}
+
+fn onKey(state: *T.State, k: T.Key) void {
+    switch (k) {
+        .esc => state.running = false,
+        .up => {
+            std.debug.print("working", .{});
+        },
+        else => {},
+    }
 }
