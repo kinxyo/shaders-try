@@ -43,14 +43,6 @@ const State = struct {
     } = undefined,
 };
 
-/// A buffer to draw into. `native` is the library's buffer the pixels belong
-/// to, which `present` hands back to the compositor.
-pub const Buffer = struct {
-    buf: []u8,
-    stride: u32,
-    native: *wp.Buffer,
-};
-
 // ---------------- Methods ---------------- |
 
 pub fn deinit(self: *Self) void {
@@ -121,7 +113,7 @@ pub fn createWindow(self: *Self, title: [:0]const u8, appId: [:0]const u8) !void
 }
 
 /// Get Buffer from pool, or null when it is too early or none is free.
-pub fn acquire(self: *Self) !?Buffer {
+pub fn acquire(self: *Self) !?T.Buffer {
     if (!self.state.running or !self.state.configured or !self.state.memory.presenter.ready()) return null;
 
     // TODO: format hardcoded for now
@@ -131,7 +123,7 @@ pub fn acquire(self: *Self) !?Buffer {
     return null;
 }
 
-pub fn present(self: *Self, buffer: Buffer) !void {
+pub fn present(self: *Self, buffer: T.Buffer) !void {
     try self.state.memory.presenter.present(buffer.native, .{});
 }
 

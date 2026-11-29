@@ -12,7 +12,7 @@ const Backend = switch (builtin.os.tag) {
     else => @compileError("unsupported OS"),
 };
 
-pub const Buffer = Backend.Buffer;
+pub const Buffer = T.Buffer;
 
 backend: Backend,
 
