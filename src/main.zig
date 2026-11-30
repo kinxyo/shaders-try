@@ -86,6 +86,9 @@ pub fn main(init: std.process.Init) !void {
     const buf = try pool.createBuffer(s, 0, WIDTH, HEIGHT, WIDTH * 4, .xrgb8888);
     defer buf.destroy(s) catch {};
 
+    const pixels: []u32 = @ptrCast(@alignCast(bytes));
+    @memset(pixels, 0x00FF0000);
+
     try surface.attach(s, buf, 0, 0);
     try surface.damageBuffer(s, 0, 0, WIDTH, HEIGHT);
     try surface.commit(s);
