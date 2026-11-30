@@ -12,6 +12,8 @@ const State = struct {
     compositor: ?wl.Compositor = null,
     wl_shm: ?wl.Shm = null,
     wm_base: ?xdg.WmBase = null,
+    seat: ?wl.Seat = null,
+    keyboard: ?wl.Keyboard = null,
 
     width: u32,
     height: u32,
@@ -96,9 +98,12 @@ pub fn main(init: std.process.Init) !void {
     var timer = try io.concurrent(quitAfter, .{ io, &state.running });
     defer timer.cancel(io);
 
+    var count: usize = 0;
     while (state.running.load(.acquire)) {
         _ = try conn.dispatch();
+        count += 1;
     }
+    std.debug.print("\ncount: {d}\n ", .{count});
 }
 
 fn quitAfter(io: std.Io, running: *std.atomic.Value(bool)) void {
@@ -143,7 +148,36 @@ fn onRegistryEvent(state: *State, conn: *Connection, registry: wl.Registry, even
         state.compositor = try registry.bind(s, global.name, wl.Compositor, @min(global.version, 4));
     } else if (std.mem.eql(u8, global.interface, "wl_shm")) {
         state.wl_shm = try registry.bind(s, global.name, wl.Shm, 1);
+    } else if (std.mem.eql(u8, global.interface, "wl_seat")) {
+        const seat = try registry.bind(s, global.name, wl.Seat, 1);
+        try conn.setListener(seat, state, onSeatEvent);
+        state.seat = seat;
     } else if (std.mem.eql(u8, global.interface, "xdg_wm_base")) {
         state.wm_base = try registry.bind(s, global.name, xdg.WmBase, @min(global.version, 2));
+    }
+}
+
+fn onSeatEvent(state: *State, conn: *Connection, seat: wl.Seat, event: wl.Seat.Event) !void {
+    switch (event) {
+        .capabilities => |c| {
+            if (c.capabilities.keyboard and state.keyboard == null) {
+                const keyboard = try seat.getKeyboard(&conn.session);
+                try conn.setListener(keyboard, state, onKeyboardEvent);
+                state.keyboard = keyboard;
+            }
+        },
+        .name => {},
+    }
+}
+
+fn onKeyboardEvent(state: *State, _: *Connection, _: wl.Keyboard, event: wl.Keyboard.Event) void {
+    switch (event) {
+        .keymap => |k| _ = linux.close(k.fd), // the layout file, unused
+        .key => |k| {
+            if (k.state != .pressed) return;
+            std.log.info("key {d}", .{k.key});
+            if (k.key == 1) state.running.store(false, .release); // Esc
+        },
+        else => {},
     }
 }
