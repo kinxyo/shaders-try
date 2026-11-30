@@ -1,37 +1,15 @@
 const std = @import("std");
+const T = @import("types.zig");
+const State = T.State;
 const Connection = @import("wayland-client").Connection;
 const protocols = @import("wayland-protocols");
 const wl = protocols.wl;
 const xdg = protocols.xdg;
 const linux = std.os.linux;
+const Input = @import("input.zig");
 
 const WIDTH: u32 = 1920;
 const HEIGHT: u32 = 1080;
-
-const State = struct {
-    compositor: ?wl.Compositor = null,
-    wl_shm: ?wl.Shm = null,
-    wm_base: ?xdg.WmBase = null,
-    seat: ?wl.Seat = null,
-    keyboard: ?wl.Keyboard = null,
-
-    width: u32,
-    height: u32,
-    /// The first configure has been acknowledged, so buffers may be attached.
-    configured: bool = false,
-    running: std.atomic.Value(bool) = .init(true),
-
-    pub fn log(self: *const State) void {
-        std.log.info("State:", .{});
-        std.log.info("\tcompositor: {}", .{self.compositor != null});
-        std.log.info("\tshm: {}", .{self.wl_shm != null});
-        std.log.info("\twlbase: {}", .{self.wm_base != null});
-        std.log.info("\twidth: {}", .{self.width});
-        std.log.info("\theight: {}", .{self.height});
-        std.log.info("\tconfigured: {}", .{self.configured});
-        std.log.info("\trunning: {}", .{self.running.load(.acquire)});
-    }
-};
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
@@ -41,7 +19,7 @@ pub fn main(init: std.process.Init) !void {
     defer conn.deinit();
     const s = &conn.session;
 
-    var state: State = .{
+    var state: T.State = .{
         .height = HEIGHT,
         .width = WIDTH,
     };
@@ -51,8 +29,9 @@ pub fn main(init: std.process.Init) !void {
 
     state.log();
 
-    const compositor = state.compositor orelse return error.NoCompositor;
+    const input = &state.input;
 
+    const compositor = state.compositor orelse return error.NoCompositor;
     const surface = try compositor.createSurface(s);
 
     // Answer the compositor's pings, or the app is treated as hung.
@@ -102,6 +81,7 @@ pub fn main(init: std.process.Init) !void {
     while (state.running.load(.acquire)) {
         _ = try conn.dispatch();
         count += 1;
+        if (input.isDown(.esc)) break;
     }
     std.debug.print("\ncount: {d}\n ", .{count});
 }
@@ -173,11 +153,15 @@ fn onSeatEvent(state: *State, conn: *Connection, seat: wl.Seat, event: wl.Seat.E
 fn onKeyboardEvent(state: *State, _: *Connection, _: wl.Keyboard, event: wl.Keyboard.Event) void {
     switch (event) {
         .keymap => |k| _ = linux.close(k.fd), // the layout file, unused
-        .key => |k| {
-            if (k.state != .pressed) return;
-            std.log.info("key {d}", .{k.key});
-            if (k.key == 1) state.running.store(false, .release); // Esc
-        },
+        .key => |k| state.input.set(keyFromLinux(k.key), k.state == .pressed),
+        // Releases are not sent once focus is gone.
+        .leave => state.input.clear(),
         else => {},
     }
+}
+
+/// Wayland sends Linux input codes. `Key` uses the same numbers, so this is a
+/// plain conversion; another backend would need a real mapping here.
+fn keyFromLinux(code: u32) Input.Key {
+    return @fromBackingInt(code);
 }
