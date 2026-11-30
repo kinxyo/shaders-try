@@ -1,6 +1,7 @@
 //! Which keys are held. Knows nothing about the platform: the backend turns its
 //! own key codes into `Key` and calls `set`.
 
+const std = @import("std");
 const Input = @This();
 
 down: [256]bool = @splat(false),
