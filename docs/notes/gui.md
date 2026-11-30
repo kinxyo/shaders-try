@@ -139,4 +139,16 @@ Half-way through an experiment, and **it does not build**.
 - How animation asks for the next frame.
 - Frame cost at full resolution with and without tracking. Not measured.
 
-Widget tree notes from the TUI work are in `HANDOFF.md`.
+Widget tree notes from the TUI work are below.
+
+## Design notes to carry over from the TUI work
+
+- **Placement is separate from drawing.** The container works out the origin;
+  a widget draws in local coordinates from `(0, 0)`.
+- **A `Surface` view holds the index math.** Buffer slice, stride, origin,
+  clip size; its `put(x, y, value)` is the only place `y * stride + x` lives.
+- **Widgets report `size()`.**
+- **Widget tree nodes need stable addresses.** Don't hand out pointers into an
+  `ArrayList` that can grow.
+- **Raw-mode lesson from tuilip.** `tcsetattr(.FLUSH)` discards keys pressed
+  during startup. Use `.NOW` if early input should count.
